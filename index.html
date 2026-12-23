@@ -1712,9 +1712,20 @@
         const { data, error } = await sb.functions.invoke('ai-generate-questions', {
           body: { item_id: itemId }
         });
-
+        
         if (error) {
-          box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">AI 出題失敗：${escapeHtml(error.message)}<br/><span class="text-[11px] opacity-80">請確認已部署 Edge Function <code>ai-generate-questions</code> 並設定 <code>GEMINI_API_KEY</code> 與 <code>GEMINI_MODEL</code>。</span></div>`;
+          let detailMsg = error.message;
+          if (error.context) {
+            try {
+              const status = error.context.status;
+              const raw = await error.context.text();
+              let parsed = null;
+              try { parsed = JSON.parse(raw); } catch {}
+              const msg = parsed ? `${parsed.error || ''} ${parsed.detail || ''}`.trim() : raw.slice(0, 300);
+              detailMsg = `[HTTP ${status}] ${msg || error.message}`;
+            } catch {}
+          }
+          box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 break-all">AI 出題失敗：${escapeHtml(detailMsg)}</div>`;
           return;
         }
         if (data && data.error) {
