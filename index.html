@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校園失物招領智慧比對與盲測認領核銷系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: #ffffff;
+      color: #0f172a;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .toast-in { animation: toastIn 0.18s ease-out forwards; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-white text-[#0f172a] min-h-screen flex flex-col">
+
+  <!-- Toast 通知容器 -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 1. 第一畫面：選擇登入身分畫面 -->
+  <div id="role-select-screen" class="fixed inset-0 z-50 bg-white flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-xl py-8">
+      <div class="text-center mb-8">
+        <div class="w-11 h-11 rounded-xl bg-[#2563eb] text-white flex items-center justify-center mx-auto mb-4">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f172a]">
+          校園失物招領智慧比對與盲測認領核銷系統
+        </h1>
+      </div>
+
+      <div id="config-warning" class="hidden mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+        尚未設定 Supabase 金鑰：請編輯 <code>index.html</code>，確認 <code>SUPABASE_URL</code> 與 <code>SUPABASE_ANON_KEY</code> 設定正確。
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <button type="button" onclick="loginAsGuest()" class="group p-6 rounded-2xl bg-white border border-[#e2e8f0] hover:border-[#2563eb] text-left transition flex flex-col gap-2">
+          <div class="w-9 h-9 rounded-lg bg-slate-100 group-hover:bg-blue-50 text-[#0f172a] group-hover:text-[#2563eb] flex items-center justify-center transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          </div>
+          <span class="text-base font-bold text-[#0f172a]">一般訪客</span>
+          <span class="text-xs text-slate-500">免帳號密碼</span>
+        </button>
+
+        <button type="button" onclick="showAdminLoginScreen()" class="group p-6 rounded-2xl bg-white border border-[#e2e8f0] hover:border-[#2563eb] text-left transition flex flex-col gap-2">
+          <div class="w-9 h-9 rounded-lg bg-slate-100 group-hover:bg-blue-50 text-[#0f172a] group-hover:text-[#2563eb] flex items-center justify-center transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <span class="text-base font-bold text-[#0f172a]">校方管理員</span>
+          <span class="text-xs text-slate-500">需帳號密碼驗證</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 管理員登入表單頁 -->
+  <div id="admin-login-screen" class="hidden fixed inset-0 z-50 bg-white items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm py-8">
+      <div class="p-6 rounded-2xl bg-white border border-[#e2e8f0]">
+        <h2 class="text-lg font-bold text-[#0f172a] mb-5 text-center">校方管理員登入</h2>
+        <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <div>
+            <label for="admin-username" class="block text-xs font-medium text-slate-600 mb-1">管理員 Email</label>
+            <input id="admin-username" type="email" autocomplete="username" placeholder="admin@gmail.com" class="w-full px-3 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" required />
+          </div>
+          <div>
+            <label for="admin-password" class="block text-xs font-medium text-slate-600 mb-1">密碼</label>
+            <div class="relative">
+              <input id="admin-password" type="password" autocomplete="current-password" class="w-full pl-3 pr-14 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" required />
+              <button type="button" onclick="toggleAdminPw()" id="toggle-pw-btn" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-[#0f172a]">顯示</button>
+            </div>
+          </div>
+          <div id="admin-login-error" class="hidden text-xs text-rose-600 font-medium bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+          <button id="admin-login-btn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition">
+            <span id="admin-login-btn-text">登入</span>
+          </button>
+          <button type="button" onclick="backToRoleSelect()" class="w-full py-2 px-4 rounded-xl border border-[#e2e8f0] hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+            返回選擇身分
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 主應用框架 -->
+  <div id="app-shell" class="hidden flex-col min-h-screen bg-white">
+    <header class="sticky top-0 z-30 bg-white border-b border-[#e2e8f0]">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="flex items-center justify-between h-14 gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-[#2563eb] text-white flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+            </div>
+            <span class="font-bold text-sm sm:text-base text-[#0f172a] truncate">校園失物招領系統</span>
+          </div>
+          <div id="header-right" class="flex items-center gap-2 shrink-0"></div>
+        </div>
+        <nav id="main-nav" class="flex overflow-x-auto no-scrollbar -mb-px gap-1"></nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6"></main>
+  </div>
+
+  <!-- 通用 Modal -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-box" class="bg-white border border-[#e2e8f0] rounded-2xl shadow-xl w-full max-w-lg overflow-hidden my-auto"></div>
+  </div>
+
+  <!-- 圖片放大檢視燈箱（僅管理員會開啟） -->
+  <div id="lightbox-backdrop" onclick="closeLightbox()" class="hidden fixed inset-0 z-[130] bg-slate-900/80 flex items-center justify-center p-4 cursor-zoom-out">
+    <img id="lightbox-img" src="" alt="放大預覽" class="max-w-full max-h-[90vh] rounded-xl border border-white/20 shadow-2xl object-contain" />
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Supabase 連線設定（已填入你的 URL 與 Publishable key）
+    // =========================================================================
+    const SUPABASE_URL = 'https://hlkgdasexupgvytgkwep.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_dJc0P7GrTetqY69QNlwYOA_ggHXruLY';
+
+    const IS_CONFIGURED =
+      SUPABASE_URL.startsWith('https://') &&
+      SUPABASE_ANON_KEY.length > 20;
+
+    const sb = IS_CONFIGURED && window.supabase
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    // =========================================================================
+    // 2. 常數與狀態
+    // =========================================================================
+    const GUEST_SESSION_KEY = 'lf_guest_user_v1';
+    const CATEGORIES = ['3C 電子', '錢包證件', '鑰匙', '衣物配件', '書籍文具', '水壺雨傘', '其他'];
+    const LOCATIONS = ['圖書館', '教學大樓', '工程館', '行政大樓', '體育館', '學生餐廳', '停車場', '宿舍區', '其他'];
+    const FEATURE_TYPES = ['吊飾／配件', '手機桌布／殼色', '證件／姓名末碼', '內容物', '刮痕／外觀特徵', '品牌／型號', '其他'];
+
+    let db = createEmptyDB();
+    let secretCountMap = {};
+    let currentUser = null; // { user_id, name, role: 'guest' | 'admin' }
+    let activeTab = 'list';
+    let adminSubFilter = 'all';
+    let dbTableTab = 'Users';
+    let listFilter = { category: '全部', keyword: '' };
+    let showMyClaims = false;
+
+    let failCount = 0;
+    let lockUntil = 0;
+    let lockTimer = null;
+
+    let quizState = null;
+    let quizTimer = null;
+    let regSecretIdx = 1;
+    let realtimeReady = false;
+    let isSyncing = false;
+
+    function createEmptyDB() {
+      return {
+        Users: [],
+        Found_Items: [],
+        Item_Secrets: [],
+        Item_Images: [],
+        Lost_Reports: [],
+        Claim_Attempts: [],
+        offset_days: 0
+      };
+    }
+
+    // =========================================================================
+    // 3. 雲端資料庫同步（私密圖片表僅管理員讀取）
+    // =========================================================================
+    async function syncDB() {
+      if (!sb || isSyncing) return;
+      isSyncing = true;
+      try {
+        const isAdmin = currentUser && currentUser.role === 'admin';
+        const [itemsRes, lostRes, stateRes, cntRes] = await Promise.all([
+          sb.from('found_items').select('*').order('created_at', { ascending: false }),
+          sb.from('lost_reports').select('*').order('created_at', { ascending: false }),
+          sb.from('system_state').select('offset_days').eq('id', 1).maybeSingle(),
+          sb.rpc('get_secret_counts')
+        ]);
+
+        if (itemsRes.error) console.error('found_items:', itemsRes.error);
+        if (lostRes.error) console.error('lost_reports:', lostRes.error);
+        if (stateRes.error) console.error('system_state:', stateRes.error);
+        if (cntRes.error) console.error('get_secret_counts:', cntRes.error);
+
+        const next = createEmptyDB();
+        next.Found_Items = itemsRes.data || [];
+        next.Lost_Reports = lostRes.data || [];
+        next.offset_days = stateRes.data ? (stateRes.data.offset_days || 0) : 0;
+
+        const nextCount = {};
+        (cntRes.data || []).forEach(r => { nextCount[r.item_id] = Number(r.secret_count) || 0; });
+
+        if (isAdmin) {
+          const [usersRes, secRes, imgRes, claimRes] = await Promise.all([
+            sb.from('app_users').select('*').order('created_at', { ascending: true }),
+            sb.from('item_secrets').select('*').order('created_at', { ascending: true }),
+            sb.from('item_images').select('*').order('uploaded_at', { ascending: true }),
+            sb.from('claim_attempts').select('*').order('created_at', { ascending: true })
+          ]);
+          if (usersRes.error) console.error('app_users:', usersRes.error);
+          if (secRes.error) console.error('item_secrets:', secRes.error);
+          if (imgRes.error) console.error('item_images:', imgRes.error);
+          if (claimRes.error) console.error('claim_attempts:', claimRes.error);
+
+          next.Users = usersRes.data || [];
+          next.Item_Secrets = secRes.data || [];
+          next.Item_Images = imgRes.data || [];
+          next.Claim_Attempts = claimRes.data || [];
+        } else if (currentUser) {
+          const claimRes = await sb.rpc('get_guest_claims', { p_claimant_id: currentUser.user_id });
+          if (claimRes.error) console.error('get_guest_claims:', claimRes.error);
+          next.Claim_Attempts = claimRes.data || [];
+        }
+
+        db = next;
+        secretCountMap = nextCount;
+      } catch (e) {
+        console.error(e);
+        toast('資料同步失敗，請確認網路與 Supabase 設定', 'error');
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function ensureGuestRecord(user) {
+      if (!sb || !user || user.role !== 'guest') return true;
+      const { error } = await sb.from('app_users').insert({
+        user_id: user.user_id,
+        name: user.name,
+        role: 'guest',
+        created_at: user.created_at || simNow().toISOString()
+      });
+      if (!error || error.code === '23505') return true;
+      console.error('ensureGuestRecord:', error);
+      return false;
+    }
+
+    function setupRealtime() {
+      if (!sb || realtimeReady) return;
+      realtimeReady = true;
+      const handleChange = async () => {
+        if (!currentUser) return;
+        await syncDB();
+        const modalOpen = !document.getElementById('modal-backdrop').classList.contains('hidden');
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+        const safeTab = currentUser.role === 'admin'
+          ? (activeTab === 'cases' || activeTab === 'state_db')
+          : (activeTab === 'list');
+        if (!modalOpen && !typing && safeTab) {
+          renderView();
+        }
+      };
+
+      // 僅訂閱公開狀態表，不對外廣播私密圖片與隱藏答案
+      sb.channel('lf-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'found_items' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'lost_reports' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'system_state' }, handleChange)
+        .subscribe();
+    }
+
+    function requireConfigured() {
+      if (!sb) {
+        toast('請先確認 index.html 內的 Publishable key', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    // =========================================================================
+    // 4. 通用工具函式
+    // =========================================================================
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function genCode(prefix, len = 4) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return `${prefix}-${out}`;
+    }
+
+    function simNow() {
+      const d = new Date();
+      d.setDate(d.getDate() + (db ? db.offset_days || 0 : 0));
+      return d;
+    }
+
+    function addDays(base, days) {
+      const d = new Date(base);
+      d.setDate(d.getDate() + days);
+      return d;
+    }
+
+    function fmtDateTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const h = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${y}-${m}-${day} ${h}:${min}`;
+    }
+
+    function nowInputVal() {
+      const d = simNow();
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+
+    function toggleOtherInput(selectEl, inputId) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      if (selectEl.value === '其他') {
+        input.classList.remove('hidden');
+        input.required = true;
+        input.focus();
+      } else {
+        input.classList.add('hidden');
+        input.required = false;
+        input.value = '';
+      }
+    }
+
+    function getAllFilterCategories() {
+      const preset = CATEGORIES.filter(c => c !== '其他');
+      const custom = [...new Set(db.Found_Items.map(i => i.category).filter(c => c && !preset.includes(c)))];
+      return ['全部', ...preset, ...custom];
+    }
+
+    function statusBadge(status) {
+      const map = {
+        '待收件確認': 'bg-amber-50 text-amber-700 border-amber-200',
+        '保管中': 'bg-blue-50 text-[#2563eb] border-blue-200',
+        '盲測通過（待領取）': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        '驗證鎖定（需人工複核）': 'bg-rose-50 text-rose-700 border-rose-200',
+        '已逾期（待處置）': 'bg-rose-50 text-rose-700 border-rose-200',
+        '已核銷歸還': 'bg-slate-100 text-slate-700 border-slate-200',
+        '已處置結案': 'bg-slate-100 text-slate-500 border-slate-200'
+      };
+      return `<span class="inline-block px-2 py-0.5 text-xs font-medium rounded-full border whitespace-nowrap ${map[status] || 'bg-slate-100 text-slate-700 border-slate-200'}">${escapeHtml(status)}</span>`;
+    }
+
+    function toast(msg, type = 'info') {
+      const colors = {
+        success: 'border-emerald-200 text-emerald-800 bg-emerald-50',
+        error: 'border-rose-200 text-rose-800 bg-rose-50',
+        warning: 'border-amber-200 text-amber-800 bg-amber-50',
+        info: 'border-[#e2e8f0] text-[#0f172a] bg-white'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-in pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-sm text-xs font-medium ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function openModal(html, maxWidthClass = 'max-w-lg') {
+      const box = document.getElementById('modal-box');
+      box.className = `bg-white border border-[#e2e8f0] rounded-2xl shadow-xl w-full ${maxWidthClass} overflow-hidden my-auto`;
+      box.innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      if (quizTimer) { clearInterval(quizTimer); quizTimer = null; }
+      quizState = null;
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    function confirmModal(title, desc, onConfirm, isDanger = false) {
+      openModal(`
+        <div class="p-5 space-y-4">
+          <h3 class="text-base font-bold text-[#0f172a]">${escapeHtml(title)}</h3>
+          <p class="text-sm text-slate-600">${escapeHtml(desc)}</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100">取消</button>
+            <button type="button" id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-semibold text-white ${isDanger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#2563eb] hover:bg-blue-700'}">確認</button>
+          </div>
+        </div>
+      `, 'max-w-sm');
+      document.getElementById('confirm-ok-btn').onclick = async () => {
+        closeModal();
+        await onConfirm();
+      };
+    }
+
+    function openLightbox(src) {
+      const img = document.getElementById('lightbox-img');
+      img.src = src;
+      document.getElementById('lightbox-backdrop').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightbox-backdrop').classList.add('hidden');
+      document.getElementById('lightbox-img').src = '';
+    }
+
+    function renderQRInto(el, token) {
+      if (typeof window.qrcode === 'function') {
+        try {
+          const qr = window.qrcode(0, 'M');
+          qr.addData(token);
+          qr.make();
+          el.innerHTML = qr.createImgTag(5, 8);
+          const img = el.querySelector('img');
+          if (img) img.className = 'mx-auto rounded-lg border border-[#e2e8f0]';
+          return;
+        } catch (e) { /* fallback below */ }
+      }
+      el.innerHTML = `<div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">QR Code 套件暫時無法載入，請直接出示下方核銷碼</div>`;
+    }
+
+    // 圖片壓縮為 Blob（上傳至私密 Supabase Storage）
+    function compressImageToBlob(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('讀取失敗'));
+        reader.onload = ev => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('圖片格式無效'));
+          img.onload = () => {
+            const maxW = 800;
+            let w = img.width, h = img.height;
+            if (w > maxW) {
+              h = Math.round((h * maxW) / w);
+              w = maxW;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob(blob => {
+              if (blob) resolve(blob);
+              else reject(new Error('圖片壓縮失敗'));
+            }, 'image/jpeg', 0.72);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // 5. 登入與登出流程
+    // =========================================================================
+    function showAdminLoginScreen() {
+      if (!requireConfigured()) return;
+      document.getElementById('role-select-screen').classList.add('hidden');
+      const s = document.getElementById('admin-login-screen');
+      s.classList.remove('hidden');
+      s.classList.add('flex');
+      document.getElementById('admin-username').focus();
+    }
+
+    function backToRoleSelect() {
+      const s = document.getElementById('admin-login-screen');
+      s.classList.add('hidden');
+      s.classList.remove('flex');
+      document.getElementById('admin-username').value = '';
+      document.getElementById('admin-password').value = '';
+      document.getElementById('admin-login-error').classList.add('hidden');
+      document.getElementById('role-select-screen').classList.remove('hidden');
+    }
+
+    function toggleAdminPw() {
+      const inp = document.getElementById('admin-password');
+      const btn = document.getElementById('toggle-pw-btn');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '隱藏';
+      } else {
+        inp.type = 'password';
+        btn.textContent = '顯示';
+      }
+    }
+
+    async function loginAsGuest() {
+      if (!requireConfigured()) return;
+      let user = null;
+      for (let i = 0; i < 5; i++) {
+        const id = genCode('G', 4);
+        const candidate = {
+          user_id: id,
+          name: `訪客 ${id}`,
+          role: 'guest',
+          created_at: simNow().toISOString()
+        };
+        const { error } = await sb.from('app_users').insert(candidate);
+        if (!error) { user = candidate; break; }
+        if (error.code !== '23505') {
+          toast(`無法建立訪客身分：${error.message}`, 'error');
+          return;
+        }
+      }
+      if (!user) {
+        toast('建立訪客代碼失敗，請再試一次', 'error');
+        return;
+      }
+
+      currentUser = user;
+      try { sessionStorage.setItem(GUEST_SESSION_KEY, JSON.stringify(user)); } catch (e) {}
+      activeTab = 'list';
+      showMyClaims = false;
+      await syncDB();
+      enterShell();
+    }
+
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+      if (!requireConfigured()) return;
+      const errEl = document.getElementById('admin-login-error');
+      const btn = document.getElementById('admin-login-btn');
+      const txt = document.getElementById('admin-login-btn-text');
+
+      if (lockUntil > Date.now()) {
+        const left = Math.ceil((lockUntil - Date.now()) / 1000);
+        errEl.textContent = `已鎖定，請於 ${left} 秒後再試`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const email = document.getElementById('admin-username').value.trim();
+      const password = document.getElementById('admin-password').value;
+
+      btn.disabled = true;
+      txt.textContent = '驗證中...';
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+      txt.textContent = '登入';
+
+      if (!error) {
+        failCount = 0;
+        lockUntil = 0;
+        errEl.classList.add('hidden');
+        document.getElementById('admin-password').value = '';
+        try { sessionStorage.removeItem(GUEST_SESSION_KEY); } catch (err) {}
+
+        const { error: uErr } = await sb.from('app_users').insert({
+          user_id: 'admin',
+          name: '校方管理員',
+          role: 'admin'
+        });
+        if (uErr && uErr.code !== '23505') console.warn(uErr);
+
+        currentUser = { user_id: 'admin', name: '校方管理員', role: 'admin' };
+        activeTab = 'cases';
+        await syncDB();
+        enterShell();
+      } else {
+        failCount++;
+        if (failCount >= 5) {
+          failCount = 0;
+          lockUntil = Date.now() + 30000;
+          startLockCountdown();
+        } else {
+          errEl.textContent = `帳號或密碼錯誤（${failCount}/5）`;
+          errEl.classList.remove('hidden');
+        }
+      }
+    }
+
+    function startLockCountdown() {
+      const btn = document.getElementById('admin-login-btn');
+      const txt = document.getElementById('admin-login-btn-text');
+      const errEl = document.getElementById('admin-login-error');
+      btn.disabled = true;
+      if (lockTimer) clearInterval(lockTimer);
+      const tick = () => {
+        const left = Math.ceil((lockUntil - Date.now()) / 1000);
+        if (left <= 0) {
+          clearInterval(lockTimer);
+          btn.disabled = false;
+          txt.textContent = '登入';
+          errEl.classList.add('hidden');
+        } else {
+          txt.textContent = `鎖定中 (${left}s)`;
+          errEl.textContent = `連續失敗過多，已鎖定 ${left} 秒`;
+          errEl.classList.remove('hidden');
+        }
+      };
+      tick();
+      lockTimer = setInterval(tick, 500);
+    }
+
+    async function logout() {
+      closeModal();
+      closeLightbox();
+      if (sb) {
+        try { await sb.auth.signOut(); } catch (e) {}
+      }
+      try { sessionStorage.removeItem(GUEST_SESSION_KEY); } catch (e) {}
+      currentUser = null;
+      db = createEmptyDB();
+      secretCountMap = {};
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('flex');
+      document.getElementById('admin-login-screen').classList.add('hidden');
+      document.getElementById('admin-login-screen').classList.remove('flex');
+      document.getElementById('role-select-screen').classList.remove('hidden');
+    }
+
+    function enterShell() {
+      document.getElementById('role-select-screen').classList.add('hidden');
+      document.getElementById('admin-login-screen').classList.add('hidden');
+      document.getElementById('admin-login-screen').classList.remove('flex');
+      const shell = document.getElementById('app-shell');
+      shell.classList.remove('hidden');
+      shell.classList.add('flex');
+      renderChrome();
+      renderView();
+    }
+
+    function renderChrome() {
+      const right = document.getElementById('header-right');
+      const nav = document.getElementById('main-nav');
+
+      if (currentUser.role === 'guest') {
+        right.innerHTML = `
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-[#e2e8f0] text-xs font-mono font-medium text-slate-700">${escapeHtml(currentUser.user_id)}</span>
+          <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg border border-[#e2e8f0] hover:bg-slate-50 text-xs font-medium text-slate-700 transition">登出</button>
+        `;
+        const tabs = [
+          { id: 'list', label: '拾獲清單' },
+          { id: 'register', label: '登記拾獲物' },
+          { id: 'lost', label: '遺失協尋' }
+        ];
+        nav.innerHTML = tabs.map(t => `
+          <button type="button" onclick="switchTab('${t.id}')" class="px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition ${activeTab === t.id ? 'border-[#2563eb] text-[#2563eb] font-semibold' : 'border-transparent text-slate-500 hover:text-[#0f172a]'}">${t.label}</button>
+        `).join('');
+      } else {
+        right.innerHTML = `
+          <span class="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-xs font-semibold text-[#2563eb]">校方管理員</span>
+          <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg border border-[#e2e8f0] hover:bg-slate-50 text-xs font-medium text-slate-700 transition">登出</button>
+        `;
+        const tabs = [
+          { id: 'cases', label: '案件管理' },
+          { id: 'state_db', label: '狀態機與資料' }
+        ];
+        nav.innerHTML = tabs.map(t => `
+          <button type="button" onclick="switchTab('${t.id}')" class="px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition ${activeTab === t.id ? 'border-[#2563eb] text-[#2563eb] font-semibold' : 'border-transparent text-slate-500 hover:text-[#0f172a]'}">${t.label}</button>
+        `).join('');
+      }
+    }
+
+    async function switchTab(tab) {
+      if (currentUser.role === 'guest' && (tab === 'cases' || tab === 'state_db')) return;
+      activeTab = tab;
+      renderChrome();
+      await syncDB();
+      renderView();
+    }
+
+    async function manualRefresh() {
+      await syncDB();
+      renderView();
+      toast('已更新最新資料', 'info');
+    }
+
+    function renderView() {
+      const main = document.getElementById('main-content');
+      if (currentUser.role === 'guest') {
+        if (activeTab === 'list') renderGuestList(main);
+        else if (activeTab === 'register') renderGuestRegister(main);
+        else if (activeTab === 'lost') renderGuestLost(main);
+      } else {
+        if (activeTab === 'cases') renderAdminCases(main);
+        else if (activeTab === 'state_db') renderAdminStateAndDB(main);
+      }
+    }
+
+    // =========================================================================
+    // 6. 訪客分頁 1：拾獲清單 & 純文字簡答盲測（無任何物品圖片）
+    // =========================================================================
+    function renderGuestList(container) {
+      const myClaims = db.Claim_Attempts.filter(c => c.claimant_id === currentUser.user_id);
+      const cats = getAllFilterCategories();
+
+      const items = db.Found_Items.filter(it => {
+        if (listFilter.category !== '全部' && it.category !== listFilter.category) return false;
+        if (listFilter.keyword) {
+          const kw = listFilter.keyword.toLowerCase();
+          const text = `${it.item_id} ${it.category} ${it.public_desc} ${it.location_zone}`.toLowerCase();
+          if (!text.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      let html = `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+              <input id="list-kw" type="text" value="${escapeHtml(listFilter.keyword)}" oninput="updateListFilter('keyword', this.value)" placeholder="搜尋物品編號、類別、地點或描述" class="flex-1 px-3.5 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              <select onchange="updateListFilter('category', this.value)" class="px-3 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]">
+                ${cats.map(c => `<option value="${escapeHtml(c)}" ${listFilter.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button type="button" onclick="manualRefresh()" class="px-3 py-2 rounded-lg border border-[#e2e8f0] bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 whitespace-nowrap">重新整理</button>
+              <button type="button" onclick="showMyClaims=!showMyClaims; renderView();" class="px-3.5 py-2 rounded-lg border border-[#e2e8f0] bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                我的認領 (${myClaims.length})
+              </button>
+            </div>
+          </div>
+      `;
+
+      if (showMyClaims) {
+        html += `<div class="p-4 rounded-xl bg-slate-50 border border-[#e2e8f0] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-[#0f172a]">我的認領紀錄</h3>
+            <button type="button" onclick="showMyClaims=false; renderView();" class="text-xs text-slate-500 hover:text-[#0f172a]">收合</button>
+          </div>`;
+        if (myClaims.length === 0) {
+          html += `<p class="text-xs text-slate-500 py-1">目前無認領紀錄</p>`;
+        } else {
+          html += `<div class="space-y-2">` + myClaims.slice().reverse().map(c => {
+            const it = db.Found_Items.find(x => x.item_id === c.item_id);
+            const showQr = c.verify_token && it && it.status === '盲測通過（待領取）';
+            return `
+              <div class="p-3 rounded-lg bg-white border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono font-semibold text-[#0f172a]">${escapeHtml(c.item_id)}</span>
+                  <span class="text-slate-500">${fmtDateTime(c.created_at)}</span>
+                  <span class="text-slate-600">得分 ${c.quiz_score}/${c.quiz_total}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${escapeHtml(c.result)}</span>
+                </div>
+                ${showQr ? `<button type="button" onclick="openQrModal('${escapeHtml(c.claim_id)}')" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium">查看 QR Code</button>` : ''}
+              </div>
+            `;
+          }).join('') + `</div>`;
+        }
+        html += `</div>`;
+      }
+
+      if (items.length === 0) {
+        html += `
+          <div class="py-16 text-center rounded-2xl border border-dashed border-[#e2e8f0] space-y-3">
+            <p class="text-sm text-slate-500">目前無拾獲物資料</p>
+            <button type="button" onclick="switchTab('register')" class="px-4 py-2 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">登記拾獲物</button>
+          </div>
+        `;
+      } else {
+        html += `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">`;
+        items.forEach(it => {
+          const secCount = secretCountMap[it.item_id] || 0;
+          const attempts = db.Claim_Attempts.filter(c => c.item_id === it.item_id && c.claimant_id === currentUser.user_id);
+          const myActive = attempts.find(c => c.verify_token && it.status === '盲測通過（待領取）');
+          const failCnt = attempts.filter(c => c.result === '未通過' || c.result === '已鎖定').length;
+
+          let action = '';
+          if (myActive) {
+            action = `<button type="button" onclick="openQrModal('${escapeHtml(myActive.claim_id)}')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">查看核銷 QR Code</button>`;
+          } else if (it.status === '保管中') {
+            if (secCount === 0) {
+              action = `<button type="button" disabled class="w-full py-2 rounded-lg bg-slate-100 text-slate-400 border border-[#e2e8f0] text-xs font-semibold cursor-not-allowed">待管理員出題</button>`;
+            } else if (failCnt < 2) {
+              action = `<button type="button" onclick="openQuizModal('${escapeHtml(it.item_id)}')" class="w-full py-2 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">盲測認領${failCnt > 0 ? `（剩 ${2 - failCnt} 次）` : ''}</button>`;
+            }
+          }
+
+          html += `
+            <div class="p-4 rounded-2xl bg-white border border-[#e2e8f0] flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="font-mono text-[11px] text-slate-500">${escapeHtml(it.item_id)}</span>
+                    <h3 class="text-sm font-bold text-[#0f172a] mt-0.5">${escapeHtml(it.category)}・${escapeHtml(it.location_zone)}</h3>
+                  </div>
+                  ${statusBadge(it.status)}
+                </div>
+                <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(it.public_desc)}</p>
+                <div class="space-y-1 text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                  <div>拾獲時間：${fmtDateTime(it.found_time)}</div>
+                  <div>建檔時間：${fmtDateTime(it.created_at)}</div>
+                </div>
+              </div>
+              ${action}
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      html += `</div>`;
+      container.innerHTML = html;
+    }
+
+    function updateListFilter(key, val) {
+      listFilter[key] = val;
+      renderView();
+      if (key === 'keyword') {
+        const el = document.getElementById('list-kw');
+        if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
+      }
+    }
+
+    // 盲測彈窗：純文字簡答輸入，不回傳答案也不顯示照片
+    async function openQuizModal(itemId) {
+      await syncDB();
+      const item = db.Found_Items.find(i => i.item_id === itemId);
+      if (!item || item.status !== '保管中') {
+        toast('此物品目前無法進行盲測', 'warning');
+        renderView();
+        return;
+      }
+
+      const prevFails = db.Claim_Attempts.filter(c => c.item_id === itemId && c.claimant_id === currentUser.user_id && (c.result === '未通過' || c.result === '已鎖定')).length;
+      if (prevFails >= 2) { toast('已達測驗上限', 'warning'); return; }
+
+      const { data: secrets, error } = await sb.rpc('get_quiz_questions', { p_item_id: itemId });
+      if (error) {
+        toast('載入題目失敗', 'error');
+        return;
+      }
+      if (!secrets || secrets.length === 0) {
+        toast('待管理員出題', 'warning');
+        return;
+      }
+
+      quizState = {
+        item,
+        questions: secrets,
+        attempt: prevFails + 1,
+        timeLeft: 90,
+        done: false
+      };
+
+      const need = Math.ceil(secrets.length * 2 / 3);
+      openModal(`
+        <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between bg-slate-50">
+          <div>
+            <h3 class="text-sm font-bold text-[#0f172a]">盲測認領（第 ${quizState.attempt}/2 次）</h3>
+            <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(item.item_id)}｜需答對 ${need}/${secrets.length} 題</p>
+          </div>
+          <span id="quiz-time" class="font-mono text-sm font-bold text-[#0f172a] bg-white border border-[#e2e8f0] px-2.5 py-1 rounded-lg">90s</span>
+        </div>
+        <div class="p-5 space-y-4 max-h-[65vh] overflow-y-auto">
+          ${secrets.map((q, qi) => `
+            <div class="space-y-1.5">
+              <label for="quiz-ans-${qi}" class="block text-sm font-semibold text-[#0f172a]">${qi + 1}. 請輸入：${escapeHtml(q.feature_type)}</label>
+              <input id="quiz-ans-${qi}" type="text" placeholder="請輸入答案" autocomplete="off" class="w-full px-3 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+            </div>
+          `).join('')}
+        </div>
+        <div class="p-4 border-t border-[#e2e8f0] flex justify-end gap-2 bg-slate-50">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200">取消</button>
+          <button id="quiz-submit-btn" type="button" onclick="submitQuiz()" class="px-4 py-2 rounded-lg bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 text-white text-xs font-semibold">送出答案</button>
+        </div>
+      `, 'max-w-xl');
+
+      if (quizTimer) clearInterval(quizTimer);
+      quizTimer = setInterval(() => {
+        if (!quizState || quizState.done) { clearInterval(quizTimer); return; }
+        quizState.timeLeft--;
+        const t = document.getElementById('quiz-time');
+        if (t) t.textContent = `${quizState.timeLeft}s`;
+        if (quizState.timeLeft <= 0) { clearInterval(quizTimer); submitQuiz(); }
+      }, 1000);
+    }
+
+    async function submitQuiz() {
+      if (!quizState || quizState.done) return;
+      quizState.done = true;
+      if (quizTimer) { clearInterval(quizTimer); quizTimer = null; }
+
+      const submitBtn = document.getElementById('quiz-submit-btn');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '評分中...'; }
+
+      const { item, questions } = quizState;
+      const answersMap = {};
+      questions.forEach((q, qi) => {
+        const el = document.getElementById(`quiz-ans-${qi}`);
+        answersMap[q.secret_id] = el ? el.value : '';
+      });
+
+      await ensureGuestRecord(currentUser);
+      const { data, error } = await sb.rpc('submit_quiz_attempt', {
+        p_item_id: item.item_id,
+        p_claimant_id: currentUser.user_id,
+        p_answers: answersMap
+      });
+
+      if (error) {
+        quizState.done = false;
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '送出答案'; }
+        toast(error.message || '送出失敗，請再試一次', 'error');
+        return;
+      }
+
+      await syncDB();
+      renderView();
+
+      if (data.passed) {
+        toast(`驗證通過（${data.score}/${data.total}）`, 'success');
+        openQrModal(data.claim_id);
+      } else {
+        closeModal();
+        toast(data.locked ? '已達 2 次上限，轉為驗證鎖定' : `未通過（答對 ${data.score}/${data.total} 題）`, data.locked ? 'error' : 'warning');
+      }
+    }
+
+    function openQrModal(claimId) {
+      const c = db.Claim_Attempts.find(x => x.claim_id === claimId);
+      if (!c) return;
+      openModal(`
+        <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between">
+          <h3 class="text-sm font-bold text-[#0f172a]">核銷 QR Code</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
+        </div>
+        <div class="p-6 text-center space-y-4">
+          <div id="qr-holder"></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-[#e2e8f0]">
+            <p class="font-mono text-xl font-bold tracking-wider text-[#0f172a]">${escapeHtml(c.verify_token)}</p>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(c.item_id)}｜效期至 ${fmtDateTime(c.token_expire_at)}</p>
+          </div>
+          <button type="button" onclick="closeModal()" class="w-full py-2 rounded-lg bg-[#2563eb] text-white text-xs font-semibold">關閉</button>
+        </div>
+      `, 'max-w-sm');
+      renderQRInto(document.getElementById('qr-holder'), c.verify_token);
+    }
+
+    // =========================================================================
+    // 7. 訪客分頁 2：登記拾獲物
+    // =========================================================================
+    function renderGuestRegister(container) {
+      regSecretIdx = 1;
+      container.innerHTML = `
+        <form onsubmit="handleRegisterItem(event)" class="max-w-2xl mx-auto space-y-5">
+          <div class="p-5 rounded-2xl bg-white border border-[#e2e8f0] space-y-4">
+            <h2 class="text-sm font-bold text-[#0f172a]">拾獲物資訊</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">物品類別 *</label>
+                <select name="category" onchange="toggleOtherInput(this, 'reg-cat-other')" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg bg-white focus:outline-none focus:border-[#2563eb]">
+                  ${CATEGORIES.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                </select>
+                <input id="reg-cat-other" type="text" placeholder="請輸入物品類別" class="hidden mt-2 w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">拾獲地點 *</label>
+                <select name="location_zone" onchange="toggleOtherInput(this, 'reg-loc-other')" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg bg-white focus:outline-none focus:border-[#2563eb]">
+                  ${LOCATIONS.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('')}
+                </select>
+                <input id="reg-loc-other" type="text" placeholder="請輸入地點" class="hidden mt-2 w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">拾獲時間 *</label>
+                <input type="datetime-local" name="found_time" value="${nowInputVal()}" required class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">公開外觀描述 *</label>
+                <textarea name="public_desc" rows="2" required placeholder="請填寫色系與基礎外觀" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-slate-50 border border-[#e2e8f0] space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-[#0f172a]">隱藏特徵題目（選填）</h2>
+              <button type="button" onclick="appendRegSecretRow()" class="px-2.5 py-1 rounded-lg bg-white border border-[#e2e8f0] hover:bg-slate-100 text-xs font-semibold text-[#0f172a]">＋新增題目</button>
+            </div>
+            <div id="reg-secret-list" class="space-y-2.5"></div>
+          </div>
+
+          <div class="flex justify-end">
+            <button id="reg-submit-btn" type="submit" class="px-5 py-2.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 text-white text-sm font-semibold">送出登記</button>
+          </div>
+        </form>
+      `;
+    }
+
+    function appendRegSecretRow() {
+      const idx = regSecretIdx++;
+      const otherId = `reg-sec-other-${idx}`;
+      const row = document.createElement('div');
+      row.className = 'reg-secret-row bg-white p-3 rounded-xl border border-[#e2e8f0] space-y-2';
+      row.innerHTML = `
+        <div class="flex flex-col sm:flex-row gap-2">
+          <select class="s-type sm:w-44 px-2.5 py-1.5 text-sm border border-[#e2e8f0] rounded-lg bg-white" onchange="toggleOtherInput(this, '${otherId}')">
+            ${FEATURE_TYPES.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}
+          </select>
+          <input type="text" class="s-val flex-1 px-2.5 py-1.5 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" placeholder="正確答案" />
+          <button type="button" onclick="this.closest('.reg-secret-row').remove()" class="px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-50">刪除</button>
+        </div>
+        <input id="${otherId}" type="text" placeholder="請輸入自訂題目名稱" class="s-other hidden w-full px-2.5 py-1.5 text-sm border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+      `;
+      document.getElementById('reg-secret-list').appendChild(row);
+    }
+
+    async function handleRegisterItem(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+
+      let category = fd.get('category');
+      if (category === '其他') {
+        category = document.getElementById('reg-cat-other').value.trim();
+        if (!category) { toast('請輸入物品類別', 'warning'); return; }
+      }
+
+      let locationZone = fd.get('location_zone');
+      if (locationZone === '其他') {
+        locationZone = document.getElementById('reg-loc-other').value.trim();
+        if (!locationZone) { toast('請輸入地點', 'warning'); return; }
+      }
+
+      const secretRows = [...e.target.querySelectorAll('.reg-secret-row')];
+      const secrets = [];
+      for (const r of secretRows) {
+        const val = r.querySelector('.s-val').value.trim();
+        let type = r.querySelector('.s-type').value;
+        if (type === '其他') {
+          type = r.querySelector('.s-other').value.trim();
+          if (val && !type) { toast('請輸入自訂題目名稱', 'warning'); return; }
+        }
+        if (val) secrets.push({ feature_type: type, correct_value: val });
+      }
+
+      const btn = document.getElementById('reg-submit-btn');
+      btn.disabled = true;
+      btn.textContent = '送出中...';
+
+      const okGuest = await ensureGuestRecord(currentUser);
+      if (!okGuest) {
+        btn.disabled = false; btn.textContent = '送出登記';
+        toast('訪客紀錄異常，請重新整理再試', 'error');
+        return;
+      }
+
+      const nowIso = simNow().toISOString();
+      const foundIso = new Date(fd.get('found_time')).toISOString();
+      const itemId = genCode('ITM', 4);
+
+      const { error: itemErr } = await sb.from('found_items').insert({
+        item_id: itemId,
+        finder_id: currentUser.user_id,
+        category,
+        location_zone: locationZone,
+        found_time: foundIso,
+        created_at: nowIso,
+        expire_date: addDays(new Date(foundIso), 30).toISOString(),
+        public_desc: fd.get('public_desc').trim(),
+        status: '待收件確認'
+      });
+
+      if (itemErr) {
+        btn.disabled = false; btn.textContent = '送出登記';
+        toast(`登記失敗：${itemErr.message}`, 'error');
+        return;
+      }
+
+      // item_secrets 對訪客為「僅寫入不可讀」，後面不要接 .select()
+      if (secrets.length > 0) {
+        const secRows = secrets.map(s => ({
+          secret_id: genCode('SEC', 5),
+          item_id: itemId,
+          feature_type: s.feature_type,
+          correct_value: s.correct_value,
+          created_at: nowIso
+        }));
+        const { error: secErr } = await sb.from('item_secrets').insert(secRows);
+        if (secErr) {
+          toast('物品已登記，但隱藏題目寫入失敗', 'warning');
+          await switchTab('list');
+          return;
+        }
+      }
+
+      toast(`已登記 ${itemId}`, 'success');
+      await switchTab('list');
+    }
+
+    // =========================================================================
+    // 8. 訪客分頁 3：遺失協尋與智慧比對
+    // =========================================================================
+    function calcMatchScore(report, item) {
+      let score = 0;
+      if (report.category === item.category) score += 40;
+      if (report.lost_location === item.location_zone) score += 25;
+      if (new Date(item.found_time).getTime() >= new Date(report.lost_time).getTime()) score += 20;
+
+      const kws = (report.keywords || '').split(/[\s,，、]+/).map(w => w.trim().toLowerCase()).filter(Boolean);
+      const target = `${item.category} ${item.location_zone} ${item.public_desc}`.toLowerCase();
+      if (kws.length > 0) {
+        const hit = kws.filter(w => target.includes(w)).length;
+        score += Math.round((hit / kws.length) * 15);
+      }
+      return score;
+    }
+
+    function renderGuestLost(container) {
+      const myReports = db.Lost_Reports.filter(r => r.owner_id === currentUser.user_id);
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5">
+            <form onsubmit="handleLostSubmit(event)" class="p-5 rounded-2xl bg-white border border-[#e2e8f0] space-y-4">
+              <h2 class="text-sm font-bold text-[#0f172a]">登記遺失協尋</h2>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">物品類別 *</label>
+                <select name="category" onchange="toggleOtherInput(this, 'lost-cat-other')" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg bg-white">
+                  ${CATEGORIES.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                </select>
+                <input id="lost-cat-other" type="text" placeholder="請輸入物品類別" class="hidden mt-2 w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">遺失地點 *</label>
+                <select name="lost_location" onchange="toggleOtherInput(this, 'lost-loc-other')" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg bg-white">
+                  ${LOCATIONS.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('')}
+                </select>
+                <input id="lost-loc-other" type="text" placeholder="請輸入地點" class="hidden mt-2 w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">遺失時間 *</label>
+                <input type="datetime-local" name="lost_time" value="${nowInputVal()}" required class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">關鍵字描述</label>
+                <input name="keywords" placeholder="例：黑色 傘 折疊" class="w-full px-3 py-2 text-sm border border-[#e2e8f0] rounded-lg" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 text-white text-sm font-semibold">送出協尋</button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 space-y-4">
+            <h2 class="text-sm font-bold text-[#0f172a]">我的協尋與配對結果</h2>
+            ${myReports.length === 0 ? `
+              <div class="py-12 text-center rounded-2xl border border-dashed border-[#e2e8f0] text-sm text-slate-500">目前無協尋紀錄</div>
+            ` : myReports.map(r => {
+              const matches = db.Found_Items
+                .filter(it => it.status !== '已核銷歸還' && it.status !== '已處置結案')
+                .map(it => ({ item: it, score: calcMatchScore(r, it) }))
+                .filter(m => m.score > 0)
+                .sort((a, b) => b.score - a.score);
+
+              return `
+                <div class="p-4 rounded-2xl bg-white border border-[#e2e8f0] space-y-3">
+                  <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+                    <div>
+                      <span class="font-mono text-xs text-slate-500 mr-1.5">${escapeHtml(r.report_id)}</span>
+                      <span class="text-sm font-bold text-[#0f172a]">${escapeHtml(r.category)}・${escapeHtml(r.lost_location)}</span>
+                      <p class="text-[11px] text-slate-500 mt-1">遺失：${fmtDateTime(r.lost_time)}｜登記：${fmtDateTime(r.created_at)}</p>
+                      <p class="text-xs text-slate-600 mt-0.5">關鍵字：${escapeHtml(r.keywords || '-')}</p>
+                    </div>
+                    <button type="button" onclick="deleteLostReport('${escapeHtml(r.report_id)}')" class="px-2.5 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50">刪除</button>
+                  </div>
+                  ${matches.length === 0 ? `<p class="text-xs text-slate-500">目前無相符的拾獲物</p>` : `
+                    <div class="space-y-2">
+                      ${matches.map(m => {
+                        const secCnt = secretCountMap[m.item.item_id] || 0;
+                        const canClaim = m.item.status === '保管中' && secCnt > 0;
+                        return `
+                          <div class="p-3 rounded-xl bg-slate-50 border border-[#e2e8f0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="space-y-1">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-mono text-xs font-semibold text-[#0f172a]">${escapeHtml(m.item.item_id)}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2563eb] border border-blue-200">${m.score} 分</span>
+                                ${statusBadge(m.item.status)}
+                              </div>
+                              <p class="text-xs text-slate-600">${escapeHtml(m.item.category)}・${escapeHtml(m.item.location_zone)}｜拾獲：${fmtDateTime(m.item.found_time)}</p>
+                            </div>
+                            ${canClaim ? `<button type="button" onclick="openQuizModal('${escapeHtml(m.item.item_id)}')" class="px-3 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold shrink-0">盲測認領</button>` : ''}
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  `}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    async function handleLostSubmit(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+
+      let category = fd.get('category');
+      if (category === '其他') {
+        category = document.getElementById('lost-cat-other').value.trim();
+        if (!category) { toast('請輸入物品類別', 'warning'); return; }
+      }
+
+      let lostLocation = fd.get('lost_location');
+      if (lostLocation === '其他') {
+        lostLocation = document.getElementById('lost-loc-other').value.trim();
+        if (!lostLocation) { toast('請輸入地點', 'warning'); return; }
+      }
+
+      await ensureGuestRecord(currentUser);
+      const { error } = await sb.from('lost_reports').insert({
+        report_id: genCode('LST', 4),
+        owner_id: currentUser.user_id,
+        category,
+        lost_location: lostLocation,
+        lost_time: new Date(fd.get('lost_time')).toISOString(),
+        created_at: simNow().toISOString(),
+        keywords: (fd.get('keywords') || '').trim()
+      });
+
+      if (error) {
+        toast(`協尋送出失敗：${error.message}`, 'error');
+        return;
+      }
+      toast('已送出協尋單', 'success');
+      await syncDB();
+      renderView();
+    }
+
+    async function deleteLostReport(id) {
+      const { error } = await sb.from('lost_reports').delete().eq('report_id', id);
+      if (error) {
+        toast(`刪除失敗：${error.message}`, 'error');
+        return;
+      }
+      toast('已刪除協尋單', 'info');
+      await syncDB();
+      renderView();
+    }
+
+    // =========================================================================
+    // 9. 管理員分頁 1：案件管理（私密 Storage 圖片上傳＋限時簽署網址＋出題）
+    // =========================================================================
+    function renderAdminCases(container) {
+      const cnt = st => db.Found_Items.filter(i => i.status === st).length;
+      const waitVerify = cnt('盲測通過（待領取）');
+      const lockedCnt = cnt('驗證鎖定（需人工複核）');
+      const overAndDone = cnt('已逾期（待處置）') + cnt('已核銷歸還') + cnt('已處置結案');
+
+      const filtered = db.Found_Items.filter(it => {
+        if (adminSubFilter === 'all') return true;
+        if (adminSubFilter === 'pending') return it.status === '待收件確認';
+        if (adminSubFilter === 'custody') return it.status === '保管中';
+        if (adminSubFilter === 'verify_lock') return it.status === '盲測通過（待領取）' || it.status === '驗證鎖定（需人工複核）';
+        if (adminSubFilter === 'over_done') return it.status === '已逾期（待處置）' || it.status === '已核銷歸還' || it.status === '已處置結案';
+        return true;
+      });
+
+      let html = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-50 border border-[#e2e8f0]">
+            <span class="text-xs font-semibold text-slate-700">目前時間：${fmtDateTime(simNow().toISOString())}${db.offset_days ? ` (+${db.offset_days}天)` : ''}</span>
+            <div class="flex gap-2">
+              <button type="button" onclick="fastForward31Days()" class="px-3 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">排程快轉 +31 天</button>
+              <button type="button" onclick="resetSimTime()" class="px-3 py-1.5 rounded-lg bg-white border border-[#e2e8f0] hover:bg-slate-100 text-xs font-medium text-slate-700">重設時間</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            ${[
+              ['待收件', cnt('待收件確認')],
+              ['保管中', cnt('保管中')],
+              ['待核銷', waitVerify],
+              ['鎖定待審', lockedCnt],
+              ['逾期／結案', overAndDone]
+            ].map(([label, num]) => `
+              <div class="px-3.5 py-2.5 rounded-xl border border-[#e2e8f0] bg-white flex items-center justify-between">
+                <span class="text-xs text-slate-600">${label}</span>
+                <span class="text-lg font-bold text-[#0f172a]">${num}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="flex overflow-x-auto no-scrollbar gap-1.5 border-b border-[#e2e8f0] pb-2">
+            ${[
+              ['all', '全部'],
+              ['pending', '待收件確認'],
+              ['custody', '保管中'],
+              ['verify_lock', '待核銷／鎖定'],
+              ['over_done', '逾期／已結案']
+            ].map(([id, label]) => `
+              <button type="button" onclick="adminSubFilter='${id}'; renderView();" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${adminSubFilter === id ? 'bg-[#2563eb] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${label}</button>
+            `).join('')}
+          </div>
+
+          ${(adminSubFilter === 'all' || adminSubFilter === 'verify_lock') ? `
+            <div class="p-3.5 rounded-xl bg-white border border-[#e2e8f0] flex flex-col sm:flex-row gap-2">
+              <input id="admin-token-input" type="text" placeholder="輸入核銷碼（例：LF-8K2M9Q）" class="flex-1 px-3 py-2 text-sm font-mono uppercase border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              <button type="button" onclick="verifyToken()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap">核銷歸還（結案）</button>
+            </div>
+          ` : ''}
+
+          <div class="space-y-3">
+      `;
+
+      if (filtered.length === 0) {
+        html += `<div class="py-12 text-center rounded-2xl border border-dashed border-[#e2e8f0] text-sm text-slate-500">目前無符合條件的案件</div>`;
+      } else {
+        filtered.forEach(it => {
+          const secCnt = db.Item_Secrets.filter(s => s.item_id === it.item_id).length;
+          const imgCnt = db.Item_Images.filter(im => im.item_id === it.item_id).length;
+          const isExpired = new Date(it.expire_date).getTime() <= simNow().getTime();
+
+          let actions = '';
+          let extra = '';
+
+          if (it.status === '待收件確認') {
+            actions = `<button type="button" onclick="confirmReceive('${escapeHtml(it.item_id)}')" class="px-3.5 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">確認收件（轉保管中）</button>`;
+          } else if (it.status === '保管中') {
+            actions = `
+              <button type="button" onclick="openImageAndQuizModal('${escapeHtml(it.item_id)}')" class="px-3.5 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">圖片與出題</button>
+              ${isExpired ? `<button type="button" onclick="markOverdue('${escapeHtml(it.item_id)}')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">標記逾期</button>` : ''}
+            `;
+          } else if (it.status === '盲測通過（待領取）') {
+            const c = [...db.Claim_Attempts].reverse().find(x => x.item_id === it.item_id && x.verify_token && !x.closed_at);
+            if (c) {
+              extra = `<div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex flex-wrap items-center justify-between gap-2">
+                <span>核銷碼：<strong class="font-mono">${escapeHtml(c.verify_token)}</strong>｜效期至 ${fmtDateTime(c.token_expire_at)}</span>
+                <button type="button" onclick="const inp=document.getElementById('admin-token-input'); if(inp) inp.value='${escapeHtml(c.verify_token)}';" class="px-2.5 py-1 rounded bg-white border border-emerald-200 font-medium">帶入核銷</button>
+              </div>`;
+            }
+          } else if (it.status === '驗證鎖定（需人工複核）') {
+            const fails = db.Claim_Attempts.filter(c => c.item_id === it.item_id && (c.result === '未通過' || c.result === '已鎖定'));
+            extra = `
+              <div class="p-3 rounded-xl bg-rose-50/50 border border-rose-200 space-y-2">
+                ${fails.map(f => `
+                  <div class="text-xs space-y-1 pb-2 border-b border-rose-200/60 last:border-b-0 last:pb-0">
+                    <div class="flex flex-wrap gap-2 text-rose-800 font-semibold">
+                      <span>${escapeHtml(f.claimant_id)}</span>
+                      <span>第 ${f.attempt_count} 次</span>
+                      <span>${fmtDateTime(f.created_at)}</span>
+                      <span>(${f.quiz_score}/${f.quiz_total})</span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-1 pt-1">
+                      ${(f.submitted_answers || []).map(a => `
+                        <div class="px-2 py-1 rounded bg-white border border-rose-100 flex flex-wrap justify-between gap-2">
+                          <span>${escapeHtml(a.feature_type)}：訪客填「<strong>${escapeHtml(a.user_answer || '(空)')}</strong>」｜標準「${escapeHtml(a.correct_value)}」</span>
+                          <span class="${a.is_correct ? 'text-emerald-600' : 'text-rose-600'} font-semibold">${a.is_correct ? '相符' : '不符'}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `;
+            actions = `
+              <button type="button" onclick="manualIssueToken('${escapeHtml(it.item_id)}')" class="px-3 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">核准發放核銷碼</button>
+              <button type="button" onclick="unlockItem('${escapeHtml(it.item_id)}')" class="px-3 py-1.5 rounded-lg bg-white border border-[#e2e8f0] hover:bg-slate-50 text-xs font-semibold">解鎖退回保管中</button>
+            `;
+          } else if (it.status === '已逾期（待處置）') {
+            actions = `<button type="button" onclick="disposeItem('${escapeHtml(it.item_id)}')" class="px-3.5 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 text-white text-xs font-semibold">完成處置結案</button>`;
+          }
+
+          html += `
+            <div class="p-4 rounded-2xl bg-white border border-[#e2e8f0] space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono text-xs text-slate-500">${escapeHtml(it.item_id)}</span>
+                    <span class="text-sm font-bold text-[#0f172a]">${escapeHtml(it.category)}・${escapeHtml(it.location_zone)}</span>
+                    ${statusBadge(it.status)}
+                  </div>
+                  <p class="text-xs text-slate-600">${escapeHtml(it.public_desc)}</p>
+                  <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 pt-1">
+                    <span>拾獲：${fmtDateTime(it.found_time)}</span>
+                    <span>到期：${fmtDateTime(it.expire_date)}</span>
+                    <span>私密圖片：${imgCnt} 張</span>
+                    <span>題目：${secCnt} 題</span>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2 shrink-0">${actions}</div>
+              </div>
+              ${extra}
+            </div>
+          `;
+        });
+      }
+
+      html += `</div></div>`;
+      container.innerHTML = html;
+    }
+
+    async function openImageAndQuizModal(itemId) {
+      const it = db.Found_Items.find(i => i.item_id === itemId);
+      if (!it) return;
+      const imgs = db.Item_Images.filter(im => im.item_id === itemId);
+      const secs = db.Item_Secrets.filter(s => s.item_id === itemId);
+
+      // 為每張私密圖片向 Storage 申請限時 1 小時的簽署網址（僅已登入管理員可用）
+      const signedList = await Promise.all(imgs.map(async im => {
+        const { data, error } = await sb.storage.from('item-images').createSignedUrl(im.path, 3600);
+        return {
+          ...im,
+          signedUrl: (!error && data && data.signedUrl) ? data.signedUrl : ''
+        };
+      }));
+
+      openModal(`
+        <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between bg-slate-50">
+          <div>
+            <h3 class="text-sm font-bold text-[#0f172a]">圖片與出題（${escapeHtml(it.item_id)}）</h3>
+            <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(it.category)}・${escapeHtml(it.location_zone)}（圖片僅限管理員檢視）</p>
+          </div>
+          <button type="button" onclick="closeModal(); renderView();" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        </div>
+        <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-[#0f172a]">私密物品圖片（${signedList.length}）</h4>
+              <label class="px-3 py-1.5 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">
+                上傳圖片
+                <input type="file" accept="image/*" multiple class="hidden" onchange="handleUploadItemImages(event, '${escapeHtml(itemId)}')" />
+              </label>
+            </div>
+            ${signedList.length === 0 ? `
+              <div class="py-10 text-center rounded-xl border border-dashed border-[#e2e8f0] text-xs text-slate-400">尚未上傳圖片</div>
+            ` : `
+              <div class="grid grid-cols-2 gap-2.5">
+                ${signedList.map(im => `
+                  <div class="p-2 rounded-xl border border-[#e2e8f0] bg-slate-50 space-y-2">
+                    ${im.signedUrl
+                      ? `<img src="${escapeHtml(im.signedUrl)}" onclick="openLightbox(this.src)" class="w-full h-28 object-cover rounded-lg cursor-zoom-in bg-white" alt="私密物品圖片" />`
+                      : `<div class="w-full h-28 rounded-lg bg-slate-200 flex items-center justify-center text-[11px] text-slate-500">載入失敗</div>`
+                    }
+                    <div class="text-[10px] text-slate-500">${fmtDateTime(im.uploaded_at)}</div>
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-600">僅管理員可見</span>
+                      <button type="button" onclick="deleteItemImage('${escapeHtml(itemId)}', '${escapeHtml(im.img_id)}')" class="text-[11px] text-rose-600 hover:underline">移除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="space-y-3">
+            <h4 class="text-sm font-bold text-[#0f172a]">隱藏特徵題庫（${secs.length}）</h4>
+            <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+              ${secs.length === 0 ? `
+                <div class="py-6 text-center rounded-xl border border-dashed border-[#e2e8f0] text-xs text-slate-400">尚未新增題目</div>
+              ` : secs.map(s => `
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-[#e2e8f0] flex items-start justify-between gap-2 text-xs">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="font-semibold text-[#0f172a]">${escapeHtml(s.feature_type)}</div>
+                    <div class="text-slate-700 break-all">答案：${escapeHtml(s.correct_value)}</div>
+                    <div class="text-[10px] text-slate-400">${fmtDateTime(s.created_at)}</div>
+                  </div>
+                  <button type="button" onclick="deleteSecretInAdmin('${escapeHtml(itemId)}', '${escapeHtml(s.secret_id)}')" class="text-rose-600 hover:underline shrink-0">刪除</button>
+                </div>
+              `).join('')}
+            </div>
+
+            <form onsubmit="addSecretInAdmin(event, '${escapeHtml(itemId)}')" class="p-3 rounded-xl bg-white border border-[#e2e8f0] space-y-2.5">
+              <select id="adm-sec-type" onchange="toggleOtherInput(this, 'adm-sec-other')" class="w-full px-2.5 py-1.5 text-xs border border-[#e2e8f0] rounded-lg bg-white">
+                ${FEATURE_TYPES.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}
+              </select>
+              <input id="adm-sec-other" type="text" placeholder="請輸入自訂題目名稱" class="hidden w-full px-2.5 py-1.5 text-xs border border-[#e2e8f0] rounded-lg" />
+              <input id="adm-sec-val" type="text" required placeholder="標準答案" class="w-full px-2.5 py-1.5 text-xs border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" />
+              <button type="submit" class="w-full py-2 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-semibold">新增題目</button>
+            </form>
+          </div>
+        </div>
+      `, 'max-w-4xl');
+    }
+
+    async function handleUploadItemImages(e, itemId) {
+      const files = [...(e.target.files || [])];
+      if (files.length === 0) return;
+
+      toast(`正在上傳 ${files.length} 張圖片...`, 'info');
+      let added = 0;
+
+      for (const file of files) {
+        try {
+          const blob = await compressImageToBlob(file);
+          const imgId = genCode('IMG', 5);
+          const path = `${itemId}/${imgId}.jpg`;
+
+          const { error: upErr } = await sb.storage.from('item-images').upload(path, blob, {
+            contentType: 'image/jpeg',
+            upsert: false
+          });
+          if (upErr) {
+            toast(`圖片上傳失敗：${upErr.message}`, 'error');
+            continue;
+          }
+
+          const { error: dbErr } = await sb.from('item_images').insert({
+            img_id: imgId,
+            item_id: itemId,
+            path,
+            uploaded_at: simNow().toISOString()
+          });
+          if (dbErr) {
+            await sb.storage.from('item-images').remove([path]);
+            toast(`圖片紀錄寫入失敗：${dbErr.message}`, 'error');
+            continue;
+          }
+          added++;
+        } catch (err) {
+          toast('圖片處理失敗', 'error');
+        }
+      }
+
+      if (added > 0) toast(`已上傳 ${added} 張私密圖片`, 'success');
+      await syncDB();
+      await openImageAndQuizModal(itemId);
+    }
+
+    async function deleteItemImage(itemId, imgId) {
+      const target = db.Item_Images.find(x => x.img_id === imgId);
+      if (!target) return;
+
+      const { error } = await sb.from('item_images').delete().eq('img_id', imgId);
+      if (error) {
+        toast(`刪除失敗：${error.message}`, 'error');
+        return;
+      }
+      if (target.path) {
+        await sb.storage.from('item-images').remove([target.path]);
+      }
+      await syncDB();
+      await openImageAndQuizModal(itemId);
+    }
+
+    async function addSecretInAdmin(e, itemId) {
+      e.preventDefault();
+      let type = document.getElementById('adm-sec-type').value;
+      if (type === '其他') {
+        type = document.getElementById('adm-sec-other').value.trim();
+        if (!type) { toast('請輸入自訂題目名稱', 'warning'); return; }
+      }
+      const val = document.getElementById('adm-sec-val').value.trim();
+      if (!val) return;
+      const { error } = await sb.from('item_secrets').insert({
+        secret_id: genCode('SEC', 5),
+        item_id: itemId,
+        feature_type: type,
+        correct_value: val,
+        created_at: simNow().toISOString()
+      });
+      if (error) {
+        toast(`新增失敗：${error.message}`, 'error');
+        return;
+      }
+      toast('已新增題目', 'success');
+      await syncDB();
+      await openImageAndQuizModal(itemId);
+    }
+
+    async function deleteSecretInAdmin(itemId, secretId) {
+      const { error } = await sb.from('item_secrets').delete().eq('secret_id', secretId);
+      if (error) {
+        toast(`刪除失敗：${error.message}`, 'error');
+        return;
+      }
+      await syncDB();
+      await openImageAndQuizModal(itemId);
+    }
+
+    async function fastForward31Days() {
+      const newOffset = (db.offset_days || 0) + 31;
+      const { error: stErr } = await sb.from('system_state').update({ offset_days: newOffset }).eq('id', 1);
+      if (stErr) {
+        toast(`快轉失敗：${stErr.message}`, 'error');
+        return;
+      }
+      const futureNow = new Date();
+      futureNow.setDate(futureNow.getDate() + newOffset);
+      const expiredIds = db.Found_Items
+        .filter(it => (it.status === '保管中' || it.status === '盲測通過（待領取）') && new Date(it.expire_date).getTime() <= futureNow.getTime())
+        .map(it => it.item_id);
+
+      if (expiredIds.length > 0) {
+        const { error: updErr } = await sb.from('found_items').update({ status: '已逾期（待處置）' }).in('item_id', expiredIds);
+        if (updErr) toast(`部分逾期更新失敗：${updErr.message}`, 'warning');
+      }
+      toast(`已快轉 31 天，標記逾期 ${expiredIds.length} 筆`, 'info');
+      await syncDB();
+      renderView();
+    }
+
+    async function resetSimTime() {
+      const { error } = await sb.from('system_state').update({ offset_days: 0 }).eq('id', 1);
+      if (error) { toast(`重設失敗：${error.message}`, 'error'); return; }
+      toast('已重設時間', 'info');
+      await syncDB();
+      renderView();
+    }
+
+    async function confirmReceive(id) {
+      const { error } = await sb.from('found_items').update({ status: '保管中' }).eq('item_id', id);
+      if (error) { toast(`操作失敗：${error.message}`, 'error'); return; }
+      toast('已確認收件', 'success');
+      await syncDB();
+      renderView();
+    }
+
+    async function markOverdue(id) {
+      const { error } = await sb.from('found_items').update({ status: '已逾期（待處置）' }).eq('item_id', id);
+      if (error) { toast(`操作失敗：${error.message}`, 'error'); return; }
+      toast('已標記逾期', 'info');
+      await syncDB();
+      renderView();
+    }
+
+    async function unlockItem(id) {
+      const { error: e1 } = await sb.from('found_items').update({ status: '保管中' }).eq('item_id', id);
+      const { error: e2 } = await sb.from('claim_attempts').delete().eq('item_id', id).in('result', ['未通過', '已鎖定']);
+      if (e1 || e2) { toast('解鎖失敗', 'error'); return; }
+      toast('已解鎖退回保管中', 'success');
+      await syncDB();
+      renderView();
+    }
+
+    async function manualIssueToken(id) {
+      const now = simNow();
+      const token = genCode('LF', 6);
+      const expireIso = addDays(now, 7).toISOString();
+      const last = [...db.Claim_Attempts].reverse().find(c => c.item_id === id);
+
+      if (last) {
+        const { error } = await sb.from('claim_attempts').update({
+          result: '人工核准',
+          verify_token: token,
+          token_expire_at: expireIso
+        }).eq('claim_id', last.claim_id);
+        if (error) { toast(`核發失敗：${error.message}`, 'error'); return; }
+      } else {
+        const { error } = await sb.from('claim_attempts').insert({
+          claim_id: genCode('CLM', 5),
+          item_id: id,
+          claimant_id: 'admin',
+          quiz_score: 0,
+          quiz_total: 0,
+          attempt_count: 0,
+          submitted_answers: [],
+          result: '人工核准',
+          verify_token: token,
+          token_expire_at: expireIso,
+          verified_by_admin_id: null,
+          created_at: now.toISOString(),
+          closed_at: null
+        });
+        if (error) { toast(`核發失敗：${error.message}`, 'error'); return; }
+      }
+      await sb.from('found_items').update({ status: '盲測通過（待領取）' }).eq('item_id', id);
+      toast(`已核發核銷碼 ${token}`, 'success');
+      await syncDB();
+      renderView();
+    }
+
+    async function verifyToken() {
+      const inp = document.getElementById('admin-token-input');
+      const code = (inp ? inp.value : '').trim().toUpperCase();
+      if (!code) { toast('請輸入核銷碼', 'warning'); return; }
+
+      const { data: c, error } = await sb
+        .from('claim_attempts')
+        .select('*')
+        .eq('verify_token', code)
+        .is('closed_at', null)
+        .maybeSingle();
+
+      if (error) { toast(`查詢失敗：${error.message}`, 'error'); return; }
+      if (!c) { toast('查無有效核銷碼', 'error'); return; }
+
+      if (new Date(c.token_expire_at).getTime() <= simNow().getTime()) {
+        await sb.from('claim_attempts').update({ result: '已過期' }).eq('claim_id', c.claim_id);
+        toast('核銷碼已過期', 'error');
+        await syncDB();
+        renderView();
+        return;
+      }
+
+      const nowIso = simNow().toISOString();
+      const { error: e1 } = await sb.from('claim_attempts').update({
+        verified_by_admin_id: 'admin',
+        closed_at: nowIso,
+        result: '已核銷'
+      }).eq('claim_id', c.claim_id);
+      const { error: e2 } = await sb.from('found_items').update({ status: '已核銷歸還', closed_at: nowIso }).eq('item_id', c.item_id);
+
+      if (e1 || e2) { toast('核銷寫入失敗', 'error'); return; }
+      toast(`核銷完成：${c.item_id}`, 'success');
+      await syncDB();
+      renderView();
+    }
+
+    async function disposeItem(id) {
+      const { error } = await sb.from('found_items').update({
+        status: '已處置結案',
+        closed_at: simNow().toISOString()
+      }).eq('item_id', id);
+      if (error) { toast(`結案失敗：${error.message}`, 'error'); return; }
+      toast('已完成處置結案', 'success');
+      await syncDB();
+      renderView();
+    }
+
+    // =========================================================================
+    // 10. 管理員分頁 2：狀態機與資料
+    // =========================================================================
+    function renderAdminStateAndDB(container) {
+      const cnt = st => db.Found_Items.filter(i => i.status === st).length;
+      const tables = ['Users', 'Found_Items', 'Item_Secrets', 'Item_Images', 'Lost_Reports', 'Claim_Attempts'];
+      const rows = db[dbTableTab] || [];
+
+      let tableHtml = '';
+      if (rows.length === 0) {
+        tableHtml = `<div class="py-10 text-center rounded-xl border border-dashed border-[#e2e8f0] text-xs text-slate-500">目前無資料</div>`;
+      } else if (dbTableTab === 'Users') {
+        tableHtml = renderTable(['user_id', 'name', 'role', 'created_at'], rows.map(r => [r.user_id, r.name, r.role, fmtDateTime(r.created_at)]));
+      } else if (dbTableTab === 'Found_Items') {
+        tableHtml = renderTable(
+          ['item_id', 'category', 'location_zone', 'status', 'private_images', 'found_time', 'created_at', 'expire_date'],
+          rows.map(r => [
+            r.item_id,
+            r.category,
+            r.location_zone,
+            r.status,
+            `${db.Item_Images.filter(im => im.item_id === r.item_id).length} 張`,
+            fmtDateTime(r.found_time),
+            fmtDateTime(r.created_at),
+            fmtDateTime(r.expire_date)
+          ])
+        );
+      } else if (dbTableTab === 'Item_Secrets') {
+        tableHtml = renderTable(
+          ['secret_id', 'item_id', 'feature_type', 'correct_value', 'created_at'],
+          rows.map(r => [r.secret_id, r.item_id, r.feature_type, r.correct_value, fmtDateTime(r.created_at)])
+        );
+      } else if (dbTableTab === 'Item_Images') {
+        tableHtml = renderTable(
+          ['img_id', 'item_id', 'path', 'uploaded_at'],
+          rows.map(r => [r.img_id, r.item_id, r.path, fmtDateTime(r.uploaded_at)])
+        );
+      } else if (dbTableTab === 'Lost_Reports') {
+        tableHtml = renderTable(
+          ['report_id', 'owner_id', 'category', 'lost_location', 'keywords', 'lost_time', 'created_at'],
+          rows.map(r => [r.report_id, r.owner_id, r.category, r.lost_location, r.keywords || '-', fmtDateTime(r.lost_time), fmtDateTime(r.created_at)])
+        );
+      } else if (dbTableTab === 'Claim_Attempts') {
+        tableHtml = renderTable(
+          ['claim_id', 'item_id', 'claimant_id', 'score', 'result', 'verify_token', 'submitted_answers', 'created_at', 'closed_at'],
+          rows.map(r => [
+            r.claim_id,
+            r.item_id,
+            r.claimant_id,
+            `${r.quiz_score}/${r.quiz_total}`,
+            r.result,
+            r.verify_token || '-',
+            (r.submitted_answers || []).map(a => `${a.feature_type}:${a.user_answer}(${a.is_correct ? '✓' : '✗'})`).join('；') || '-',
+            fmtDateTime(r.created_at),
+            fmtDateTime(r.closed_at)
+          ])
+        );
+      }
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="p-5 rounded-2xl bg-white border border-[#e2e8f0] space-y-4">
+            <h2 class="text-sm font-bold text-[#0f172a]">物品狀態機</h2>
+            <div class="overflow-x-auto pb-1">
+              <div class="min-w-[680px] flex flex-col gap-3">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <div class="px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-800">待收件確認 <span class="font-mono font-bold ml-1">${cnt('待收件確認')}</span></div>
+                  <span class="text-slate-400">→</span>
+                  <div class="px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#2563eb]">保管中 <span class="font-mono font-bold ml-1">${cnt('保管中')}</span></div>
+                  <span class="text-slate-400">→</span>
+                  <div class="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800">盲測通過 <span class="font-mono font-bold ml-1">${cnt('盲測通過（待領取）')}</span></div>
+                  <span class="text-slate-400">→</span>
+                  <div class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-800">已核銷歸還 <span class="font-mono font-bold ml-1">${cnt('已核銷歸還')}</span></div>
+                </div>
+                <div class="flex items-center gap-2 text-xs font-semibold pl-28">
+                  <span class="text-slate-400">↳</span>
+                  <div class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700">驗證鎖定 <span class="font-mono font-bold ml-1">${cnt('驗證鎖定（需人工複核）')}</span></div>
+                  <span class="text-slate-300 mx-1">|</span>
+                  <span class="text-slate-400">↳</span>
+                  <div class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700">已逾期 <span class="font-mono font-bold ml-1">${cnt('已逾期（待處置）')}</span></div>
+                  <span class="text-slate-400">→</span>
+                  <div class="px-3 py-2 rounded-xl border border-[#e2e8f0] bg-slate-100 text-slate-600">已處置結案 <span class="font-mono font-bold ml-1">${cnt('已處置結案')}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-white border border-[#e2e8f0] space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-bold text-[#0f172a]">資料表檢視</h2>
+              <button type="button" onclick="clearAllData()" class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">清空全部資料</button>
+            </div>
+            <div class="flex overflow-x-auto no-scrollbar gap-1.5 border-b border-[#e2e8f0] pb-2">
+              ${tables.map(t => `
+                <button type="button" onclick="dbTableTab='${t}'; renderView();" class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap ${dbTableTab === t ? 'bg-[#2563eb] text-white' : 'bg-slate-50 text-slate-600 border border-[#e2e8f0]'}">
+                  ${t} (${(db[t] || []).length})
+                </button>
+              `).join('')}
+            </div>
+            ${tableHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTable(headers, bodyRows) {
+      return `
+        <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-600 border-b border-[#e2e8f0]">
+              <tr>${headers.map(h => `<th class="px-3 py-2 font-mono font-semibold whitespace-nowrap">${escapeHtml(h)}</th>`).join('')}</tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${bodyRows.map(cols => `
+                <tr class="hover:bg-slate-50">
+                  ${cols.map(v => `<td class="px-3 py-2 font-mono text-slate-700 whitespace-nowrap max-w-[260px] truncate">${escapeHtml(v)}</td>`).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function clearAllData() {
+      confirmModal('清空全部資料', '確認清空雲端所有案件、私密圖片與訪客紀錄並重設時間？（會保留管理員帳號）', async () => {
+        const paths = db.Item_Images.map(im => im.path).filter(Boolean);
+        if (paths.length > 0) {
+          await sb.storage.from('item-images').remove(paths);
+        }
+        await sb.from('claim_attempts').delete().neq('claim_id', '');
+        await sb.from('item_secrets').delete().neq('secret_id', '');
+        await sb.from('item_images').delete().neq('img_id', '');
+        await sb.from('lost_reports').delete().neq('report_id', '');
+        await sb.from('found_items').delete().neq('item_id', '');
+        await sb.from('app_users').delete().neq('user_id', 'admin');
+        await sb.from('system_state').update({ offset_days: 0 }).eq('id', 1);
+
+        toast('已清空全部資料', 'success');
+        await syncDB();
+        renderView();
+      }, true);
+    }
+
+    // 啟動：還原登入狀態並開啟 Realtime 同步
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (!IS_CONFIGURED || !sb) {
+        document.getElementById('config-warning').classList.remove('hidden');
+        return;
+      }
+      setupRealtime();
+
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        currentUser = { user_id: 'admin', name: '校方管理員', role: 'admin' };
+        activeTab = 'cases';
+        await syncDB();
+        enterShell();
+        return;
+      }
+
+      try {
+        const rawGuest = sessionStorage.getItem(GUEST_SESSION_KEY);
+        if (rawGuest) {
+          const guest = JSON.parse(rawGuest);
+          if (guest && guest.user_id && guest.role === 'guest') {
+            currentUser = guest;
+            activeTab = 'list';
+            await ensureGuestRecord(guest);
+            await syncDB();
+            enterShell();
+          }
+        }
+      } catch (e) {}
+    });
+  </script>
+</body>
+</html>
