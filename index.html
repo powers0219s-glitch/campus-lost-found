@@ -79,8 +79,8 @@
         <h2 class="text-lg font-bold text-[#0f172a] mb-5 text-center">校方管理員登入</h2>
         <form onsubmit="handleAdminLogin(event)" class="space-y-4">
           <div>
-            <label for="admin-username" class="block text-xs font-medium text-slate-600 mb-1">管理員 Email</label>
-            <input id="admin-username" type="email" autocomplete="username" placeholder="admin@gmail.com" class="w-full px-3 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" required />
+            <label for="admin-username" class="block text-xs font-medium text-slate-600 mb-1">管理員帳號</label>
+            <input id="admin-username" type="text" autocomplete="username" class="w-full px-3 py-2 text-sm bg-white border border-[#e2e8f0] rounded-lg focus:outline-none focus:border-[#2563eb]" required />
           </div>
           <div>
             <label for="admin-password" class="block text-xs font-medium text-slate-600 mb-1">密碼</label>
@@ -557,7 +557,8 @@
         return;
       }
 
-      const email = document.getElementById('admin-username').value.trim();
+      const rawAccount = document.getElementById('admin-username').value.trim();
+      const email = rawAccount.toLowerCase() === 'admin' ? 'admin@gmail.com' : rawAccount;
       const password = document.getElementById('admin-password').value;
 
       btn.disabled = true;
